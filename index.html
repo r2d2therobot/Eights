@@ -409,7 +409,7 @@ function save() {
   P.updated = Date.now();
   clearTimeout(saveT);
   const p = P;
-  saveT = setTimeout(() => dbPut(p), 300);
+  saveT = setTimeout(() => { saveT = null; dbPut(p); }, 300);
 }
 
 function getActx() {
@@ -962,7 +962,18 @@ document.addEventListener('keydown', e => {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && mode !== 'idle') lock(true); });
 
 // ---------- offline (works when opened from its own site) ----------
-try { if ('serviceWorker' in navigator && window.top === window && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+try {
+  if ('serviceWorker' in navigator && window.top === window && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(() => {});
+    // Новая версия поставилась: перезагрузить, но только когда ничего не играет.
+    let hadCtrl = !!navigator.serviceWorker.controller, pendingReload = false;
+    const tryReload = () => { if (pendingReload && mode === 'idle' && !saveT && !(document.activeElement && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName))) location.reload(); };
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadCtrl) { hadCtrl = true; return; } pendingReload = true; tryReload(); });
+    setInterval(tryReload, 3000);
+  }
+} catch (e) {}
 
 // ---------- установка на телефон ----------
 let installEvt = null;
